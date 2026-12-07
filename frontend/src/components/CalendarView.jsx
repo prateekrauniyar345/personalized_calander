@@ -369,6 +369,14 @@ export default function CalendarView() {
     return priColor || '#5b54d6';
   };
 
+  const getPriorityColor = (priority) => {
+    // color codes
+    // High priority: red #ef4444
+    // Medium priority: orange #eab308
+    // Low priority: green #22c55e
+    return priorityColorMap[(priority || '').toLowerCase()] || '#5b54d6';
+  };
+
   const monthCells = useMemo(
     () => buildMonthGrid(cursorDate.getFullYear(), cursorDate.getMonth()),
     [cursorDate]
@@ -505,11 +513,43 @@ export default function CalendarView() {
                           }}
                           onClick={(e) => openEditTask(task, e)}
                         >
-                          {task.status === 'done' ? '✓ ' : '• '}
-                          {task.due_at
-                            ? `${formatLocalTime(task.due_at)} `
-                            : ''}
-                          {task.title}
+                          <div
+                            style={{
+                              display: 'flex',
+                              justifyContent: 'space-between',
+                              alignItems: 'center',
+                              gap: '8px',
+                            }}
+                          >
+                            <div
+                              style={{
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                                whiteSpace: 'nowrap',
+                                minWidth: 0,
+                              }}
+                            >
+                              {task.status === 'done' ? '✓ ' : '• '}
+                              {task.due_at
+                                ? `${formatLocalTime(task.due_at)} `
+                                : ''}
+                              {task.title}
+                            </div>
+
+                            <div
+                              title={`${task.priority || 'Medium'} priority`}
+                              style={{
+                                backgroundColor: getPriorityColor(
+                                  task.priority
+                                ),
+                                width: '6px',
+                                height: '6px',
+                                borderRadius: '50%',
+                                flexShrink: 0,
+                              }}
+                            />
+                          </div>
+                          
                         </button>
                       );
                     })}
