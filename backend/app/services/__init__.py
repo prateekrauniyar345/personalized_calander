@@ -27,17 +27,27 @@ from app.services.task_service import (
     list_tasks,
     update_task,
 )
-from app.services.user_service import ensure_demo_user, get_current_user
+from app.services.user_service import (
+    create_user,
+    delete_user,
+    ensure_demo_user,
+    get_current_user,
+    get_user,
+    list_users,
+    update_user,
+)
 
 __all__ = [
     "create_event",
     "create_goal",
     "create_note",
     "create_task",
+    "create_user",
     "delete_event",
     "delete_goal",
     "delete_note",
     "delete_task",
+    "delete_user",
     "ensure_demo_user",
     "get_current_user",
     "get_dashboard_data",
@@ -45,12 +55,15 @@ __all__ = [
     "get_goal",
     "get_note",
     "get_task",
+    "get_user",
     "list_events",
     "list_goals",
     "list_notes",
     "list_tasks",
+    "list_users",
     "update_event",
     "update_goal",
     "update_note",
     "update_task",
+    "update_user",
 ]

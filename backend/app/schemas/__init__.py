@@ -34,7 +34,12 @@ from app.schemas.task import (
     TaskSchema,
     TaskUpdateSchema,
 )
-from app.schemas.user import UserSchema
+from app.schemas.user import (
+    UserCreateSchema,
+    UserQuerySchema,
+    UserSchema,
+    UserUpdateSchema,
+)
 
 __all__ = [
     "CalendarEventCreateSchema",
@@ -62,5 +67,8 @@ __all__ = [
     "TaskQuerySchema",
     "TaskSchema",
     "TaskUpdateSchema",
+    "UserCreateSchema",
+    "UserQuerySchema",
     "UserSchema",
+    "UserUpdateSchema",
 ]

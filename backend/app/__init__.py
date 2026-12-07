@@ -35,7 +35,7 @@ def create_app(config_class=Config):
 
         inspector = inspect(db.engine)
         if "task" in inspector.get_table_names():
-            cols = {c["name"] for c in inspector.get_columns("task")}
+            cols = {c["name"]: c for c in inspector.get_columns("task")}
             if "category" not in cols:
                 db.session.execute(
                     text("ALTER TABLE task ADD COLUMN category VARCHAR(60) DEFAULT ''")
@@ -43,6 +43,15 @@ def create_app(config_class=Config):
             if "category_id" not in cols:
                 db.session.execute(
                     text("ALTER TABLE task ADD COLUMN category_id INTEGER")
+                )
+            priority_col = cols.get("priority")
+            if (
+                priority_col
+                and db.engine.dialect.name == "postgresql"
+                and getattr(priority_col["type"], "length", None) == 20
+            ):
+                db.session.execute(
+                    text("ALTER TABLE task ALTER COLUMN priority TYPE VARCHAR(60)")
                 )
             db.session.commit()
 
