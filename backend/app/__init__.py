@@ -1,39 +1,37 @@
-import os
 from flask import Flask
 from flask_cors import CORS
-from .config import Config
-from .extensions import db, migrate
-from .api import register_blueprints
+from app.api import register_blueprints
+from app.config import Config
+from app.extensions import db, migrate
+from app.services.user_service import ensure_demo_user
 
 
 def create_app(config_class=Config):
-    app = Flask(__name__)
-    app.config.from_object(config_class)
+    flask_app = Flask(__name__)
+    flask_app.config.from_object(config_class)
 
-    db.init_app(app)
-    migrate.init_app(app, db)
+    db.init_app(flask_app)
+    migrate.init_app(flask_app, db)
     CORS(
-        app,
-        origins=app.config["CORS_ORIGINS"],
+        flask_app,
+        origins=flask_app.config["CORS_ORIGINS"],
         supports_credentials=True,
     )
-    register_blueprints(app)
+    register_blueprints(flask_app)
 
-    with app.app_context():
-        from .models import User
+    with flask_app.app_context():
+        from app.models import (  # noqa: F401
+            CalendarEvent,
+            Goal,
+            Note,
+            Task,
+            User,
+        )
 
         db.create_all()
+        ensure_demo_user()
 
-        if not User.query.filter_by(external_id="demo-user").first():
-            db.session.add(
-                User(
-                    external_id="demo-user",
-                    email="demo@personalized.local",
-                    display_name="Demo Planner",
-                )
-            )
-            db.session.commit()
+    return flask_app
 
-    return app
 
 

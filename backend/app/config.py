@@ -18,4 +18,30 @@ class Config:
     AUTH_REQUIRED = os.getenv("AUTH_REQUIRED", "false").lower() == "true"
     MICROSOFT_TENANT_ID = os.getenv("MICROSOFT_TENANT_ID", "common")
 
+    API_TITLE = "Personalized Calendar API"
+    API_VERSION = "v1"
+    OPENAPI_VERSION = "3.0.3"
+    OPENAPI_URL_PREFIX = "/api/v1"
+    OPENAPI_SWAGGER_UI_PATH = "/docs"
+    OPENAPI_SWAGGER_UI_URL = (
+        "https://cdn.jsdelivr.net/npm/swagger-ui-dist/"
+    )
+    API_SPEC_OPTIONS = {
+        "components": {
+            "securitySchemes": {
+                "BearerAuth": {
+                    "type": "http",
+                    "scheme": "bearer",
+                    "bearerFormat": "JWT",
+                },
+                "DemoUserHeader": {
+                    "type": "apiKey",
+                    "in": "header",
+                    "name": "X-Demo-User",
+                },
+            }
+        }
+    }
+
+
 

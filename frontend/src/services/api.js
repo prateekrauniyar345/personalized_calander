@@ -22,11 +22,21 @@ async function authHeaders() {
     }
   }
 
+  const externalId =
+    account?.homeAccountId || account?.localAccountId || '';
+  const email =
+    account?.username ||
+    account?.idTokenClaims?.email ||
+    account?.idTokenClaims?.preferred_username ||
+    '';
+  const displayName =
+    account?.name || account?.idTokenClaims?.name || '';
+
   return {
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    ...(account?.homeAccountId
-      ? { 'X-Demo-User': account.homeAccountId }
-      : {}),
+    ...(externalId ? { 'X-Demo-User': externalId } : {}),
+    ...(email ? { 'X-User-Email': email } : {}),
+    ...(displayName ? { 'X-User-Name': displayName } : {}),
   };
 }
 
@@ -41,8 +51,9 @@ export async function api(path, options = {}) {
   });
 
   if (!response.ok) {
+    const errBody = await response.json().catch(() => ({}));
     throw new Error(
-      (await response.json().catch(() => ({}))).error || 'Request failed'
+      errBody.error || errBody.message || errBody.status || 'Request failed'
     );
   }
 
@@ -54,3 +65,4 @@ export const create = (path, body) =>
   api(path, { method: 'POST', body: JSON.stringify(body) });
 export const update = (path, body) =>
   api(path, { method: 'PATCH', body: JSON.stringify(body) });
+export const remove = (path) => api(path, { method: 'DELETE' });

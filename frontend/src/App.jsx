@@ -5,7 +5,6 @@ import {
   Route,
   Routes,
   useLocation,
-  useNavigate,
 } from 'react-router-dom';
 import {
   ArrowUpRight,
@@ -18,15 +17,23 @@ import {
   LayoutDashboard,
   LockKeyhole,
   Moon,
+  Pencil,
   Plus,
   Search,
   ShieldCheck,
   Sparkles,
   Sun,
+  Trash2,
   UserRound,
 } from 'lucide-react';
-import { get, create, update } from './services/api';
+import { create, get, remove, update } from './services/api';
 import { useAuth } from './auth/AuthContext';
+import CalendarView from './components/CalendarView';
+import {
+  formatLocalDateTime,
+  toLocalDateTimeInput,
+  toUTCISOString,
+} from './utils/date';
 
 const nav = [
   { to: '/dashboard', label: 'Overview', icon: LayoutDashboard },
@@ -284,11 +291,25 @@ function RequireAuth({ children }) {
 
 function Layout({ dark, setDark }) {
   const [me, setMe] = useState(null);
-  const { logout } = useAuth();
+  const [profileOpen, setProfileOpen] = useState(false);
+  const { account, logout } = useAuth();
 
   useEffect(() => {
-    get('/me').then(setMe).catch(() => {});
-  }, []);
+    create('/me', {})
+      .then(setMe)
+      .catch(() => {
+        get('/me').then(setMe).catch(() => {});
+      });
+  }, [account?.homeAccountId]);
+
+  const displayName =
+    me?.display_name && me.display_name !== 'Microsoft User'
+      ? me.display_name
+      : account?.name || me?.display_name || 'Planner';
+  const displayEmail =
+    me?.email && !me.email.endsWith('@microsoft.local')
+      ? me.email
+      : account?.username || me?.email || 'Microsoft account';
 
   return (
     <div className="app-shell">
@@ -315,15 +336,19 @@ function Layout({ dark, setDark }) {
         </nav>
         <div className="sidebar-bottom">
           <div className="side-label">YOUR ACCOUNT</div>
-          <div className="profile">
+          <button
+            type="button"
+            className="profile profile-trigger"
+            onClick={() => setProfileOpen(true)}
+          >
             <span className="avatar">
-              {me?.display_name?.slice(0, 1) || 'P'}
+              {displayName.slice(0, 1).toUpperCase()}
             </span>
             <div>
-              <strong>{me?.display_name || 'Planner'}</strong>
-              <small>{me?.email || 'Microsoft account'}</small>
+              <strong>{displayName}</strong>
+              <small>{displayEmail}</small>
             </div>
-          </div>
+          </button>
           <button className="logout-button" onClick={logout}>
             <LockKeyhole size={14} /> Sign out
           </button>
@@ -337,12 +362,17 @@ function Layout({ dark, setDark }) {
             <button
               className="icon-button"
               onClick={() => setDark(!dark)}
+              aria-label="Toggle theme"
             >
               {dark ? <Sun size={18} /> : <Moon size={18} />}
             </button>
-            <button className="profile-button">
+            <button
+              type="button"
+              className="profile-button"
+              onClick={() => setProfileOpen(true)}
+            >
               <UserRound size={17} />
-              <span>{me?.display_name?.split(' ')[0] || 'Account'}</span>
+              <span>{displayName.split(' ')[0] || 'Account'}</span>
             </button>
           </div>
         </header>
@@ -350,13 +380,79 @@ function Layout({ dark, setDark }) {
           <Routes>
             <Route path="/dashboard" element={<Overview />} />
             <Route path="/tasks" element={<Tasks />} />
-            <Route path="/calendar" element={<Calendar />} />
+            <Route path="/calendar" element={<CalendarView />} />
             <Route path="/goals" element={<Goals />} />
             <Route path="/notes" element={<Notes />} />
             <Route path="*" element={<Navigate to="/dashboard" replace />} />
           </Routes>
         </div>
       </main>
+
+      {profileOpen && (
+        <div
+          className="modal-backdrop"
+          onClick={() => setProfileOpen(false)}
+        >
+          <div
+            className="modal-card"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="panel-head">
+              <h2>Your Profile</h2>
+              <button
+                type="button"
+                className="icon-button"
+                onClick={() => setProfileOpen(false)}
+              >
+                ×
+              </button>
+            </div>
+            <div className="profile-modal-summary">
+              <span className="avatar profile-modal-avatar">
+                {displayName.slice(0, 1).toUpperCase()}
+              </span>
+              <div>
+                <strong>{displayName}</strong>
+                <small>{displayEmail}</small>
+              </div>
+            </div>
+            <div className="profile-details">
+              <div className="profile-detail-row">
+                <span>User ID</span>
+                <b>{me?.id ? `#${me.id}` : '—'}</b>
+              </div>
+              <div className="profile-detail-row">
+                <span>Account</span>
+                <b>Microsoft Entra ID</b>
+              </div>
+              <div className="profile-detail-row">
+                <span>Member since</span>
+                <b>
+                  {me?.created_at
+                    ? formatLocalDateTime(me.created_at)
+                    : '—'}
+                </b>
+              </div>
+            </div>
+            <div className="modal-actions">
+              <button
+                type="button"
+                className="btn btn-quiet"
+                onClick={logout}
+              >
+                <LockKeyhole size={14} /> Sign out
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => setProfileOpen(false)}
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -393,18 +489,37 @@ function Overview() {
     goals: [],
   });
 
-  useEffect(() => {
+  const loadDashboard = () => {
     get('/dashboard').then(setData).catch(() => {});
+  };
+
+  useEffect(() => {
+    loadDashboard();
   }, []);
+
+  const toggleTask = async (t) => {
+    await update(`/tasks/${t.id}`, {
+      status: t.status === 'done' ? 'todo' : 'done',
+    });
+    loadDashboard();
+  };
 
   const upcoming = data.tasks
     .filter((t) => t.status !== 'done')
     .slice(0, 5);
 
+  const todayLabel = new Date()
+    .toLocaleDateString(undefined, {
+      weekday: 'long',
+      month: 'long',
+      day: 'numeric',
+    })
+    .toUpperCase();
+
   return (
     <>
       <PageHeader
-        eyebrow="MONDAY, DECEMBER 7"
+        eyebrow={todayLabel}
         title="Good morning, Planner"
         description="A clear view of your day starts here."
         action={
@@ -431,7 +546,7 @@ function Overview() {
           detail="Estimated remaining"
         />
         <Stat
-          label="This month"
+          label="Coming up"
           value={upcoming.length}
           detail="Priority items"
         />
@@ -448,7 +563,9 @@ function Overview() {
             </NavLink>
           </div>
           {upcoming.length ? (
-            upcoming.map((t) => <TaskRow task={t} key={t.id} />)
+            upcoming.map((t) => (
+              <TaskRow task={t} key={t.id} onDone={toggleTask} />
+            ))
           ) : (
             <Empty text="Your task list is clear." />
           )}
@@ -483,12 +600,14 @@ function Overview() {
   );
 }
 
-function TaskRow({ task, onDone }) {
+function TaskRow({ task, onDone, onEdit }) {
   return (
     <div className="task-row">
       <button
+        type="button"
         className={task.status === 'done' ? 'check checked' : 'check'}
         onClick={() => onDone && onDone(task)}
+        aria-label="Toggle task status"
       >
         {task.status === 'done' ? '✓' : ''}
       </button>
@@ -496,57 +615,126 @@ function TaskRow({ task, onDone }) {
         <strong>{task.title}</strong>
         <small>
           {task.due_at
-            ? new Date(task.due_at).toLocaleDateString(undefined, {
-                month: 'short',
-                day: 'numeric',
-              })
+            ? formatLocalDateTime(task.due_at)
             : 'No due date'}{' '}
           · {task.estimate_minutes || 30} min
         </small>
       </div>
       <span className={`priority ${task.priority}`}>{task.priority}</span>
+      {onEdit && (
+        <button
+          type="button"
+          className="icon-button row-action-btn"
+          onClick={() => onEdit(task)}
+          aria-label="Edit task"
+        >
+          <Pencil size={14} />
+        </button>
+      )}
     </div>
   );
 }
 
+const emptyTaskForm = {
+  title: '',
+  description: '',
+  priority: 'medium',
+  status: 'todo',
+  due_at: '',
+  estimate_minutes: 30,
+};
+
 function Tasks() {
   const [tasks, setTasks] = useState([]);
   const [search, setSearch] = useState('');
-  const [filter, setFilter] = useState('all');
-  const [show, setShow] = useState(false);
-  const [title, setTitle] = useState('');
+  const [priorityFilter, setPriorityFilter] = useState('all');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editingId, setEditingId] = useState(null);
+  const [form, setForm] = useState(emptyTaskForm);
+  const [error, setError] = useState('');
 
   useEffect(() => {
-    get(
-      `/tasks?search=${encodeURIComponent(search)}${
-        filter !== 'all' ? `&priority=${filter}` : ''
-      }`
-    )
+    const params = new URLSearchParams();
+    if (search.trim()) params.set('search', search.trim());
+    if (priorityFilter !== 'all') params.set('priority', priorityFilter);
+    if (statusFilter !== 'all') params.set('status', statusFilter);
+    const qs = params.toString();
+
+    get(`/tasks${qs ? `?${qs}` : ''}`)
       .then(setTasks)
       .catch(() => {});
-  }, [search, filter]);
+  }, [search, priorityFilter, statusFilter]);
 
-  const add = async () => {
-    if (!title.trim()) return;
+  const openNew = () => {
+    setEditingId(null);
+    setError('');
+    setForm(emptyTaskForm);
+    setModalOpen(true);
+  };
 
-    const item = await create('/tasks', {
-      title,
-      priority: 'medium',
-      status: 'todo',
-      estimate_minutes: 30,
+  const openEdit = (task) => {
+    setEditingId(task.id);
+    setError('');
+    setForm({
+      title: task.title || '',
+      description: task.description || '',
+      priority: task.priority || 'medium',
+      status: task.status || 'todo',
+      due_at: toLocalDateTimeInput(task.due_at),
+      estimate_minutes: task.estimate_minutes ?? 30,
     });
+    setModalOpen(true);
+  };
 
-    setTasks([item, ...tasks]);
-    setTitle('');
-    setShow(false);
+  const saveTask = async (e) => {
+    e.preventDefault();
+    if (!form.title.trim()) {
+      setError('Task title is required.');
+      return;
+    }
+
+    const payload = {
+      title: form.title.trim(),
+      description: form.description.trim(),
+      priority: form.priority,
+      status: form.status,
+      due_at: form.due_at ? toUTCISOString(form.due_at) : null,
+      estimate_minutes: Number(form.estimate_minutes) || 0,
+    };
+
+    try {
+      if (editingId) {
+        const updated = await update(`/tasks/${editingId}`, payload);
+        setTasks((prev) =>
+          prev.map((x) => (x.id === updated.id ? updated : x))
+        );
+      } else {
+        const created = await create('/tasks', payload);
+        setTasks((prev) => [created, ...prev]);
+      }
+      setModalOpen(false);
+    } catch (err) {
+      setError(err.message || 'Could not save task.');
+    }
+  };
+
+  const deleteTask = async () => {
+    if (!editingId) return;
+    try {
+      await remove(`/tasks/${editingId}`);
+      setTasks((prev) => prev.filter((x) => x.id !== editingId));
+      setModalOpen(false);
+    } catch (err) {
+      setError(err.message || 'Could not delete task.');
+    }
   };
 
   const complete = async (t) => {
     const item = await update(`/tasks/${t.id}`, {
       status: t.status === 'done' ? 'todo' : 'done',
     });
-
-    setTasks(tasks.map((x) => (x.id === item.id ? item : x)));
+    setTasks((prev) => prev.map((x) => (x.id === item.id ? item : x)));
   };
 
   return (
@@ -556,7 +744,7 @@ function Tasks() {
         title="Tasks"
         description="Capture, prioritize, and make progress on what matters."
         action={
-          <button className="btn btn-primary" onClick={() => setShow(true)}>
+          <button className="btn btn-primary" onClick={openNew}>
             <Plus size={17} /> New task
           </button>
         }
@@ -570,7 +758,19 @@ function Tasks() {
             placeholder="Search tasks"
           />
         </div>
-        <select value={filter} onChange={(e) => setFilter(e.target.value)}>
+        <select
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value)}
+        >
+          <option value="all">All statuses</option>
+          <option value="todo">To do</option>
+          <option value="in_progress">In progress</option>
+          <option value="done">Done</option>
+        </select>
+        <select
+          value={priorityFilter}
+          onChange={(e) => setPriorityFilter(e.target.value)}
+        >
           <option value="all">All priorities</option>
           <option value="high">High priority</option>
           <option value="medium">Medium priority</option>
@@ -585,74 +785,185 @@ function Tasks() {
           </div>
         </div>
         {tasks.map((t) => (
-          <TaskRow key={t.id} task={t} onDone={complete} />
+          <TaskRow
+            key={t.id}
+            task={t}
+            onDone={complete}
+            onEdit={openEdit}
+          />
         ))}
         {!tasks.length && <Empty text="No tasks match your filters." />}
       </section>
-      {show && (
-        <Modal title="New task" onClose={() => setShow(false)} onSave={add}>
-          <input
-            autoFocus
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder="What needs to get done?"
-          />
+      {modalOpen && (
+        <Modal
+          title={editingId ? 'Edit task' : 'New task'}
+          submitLabel={editingId ? 'Save' : 'Create'}
+          onClose={() => setModalOpen(false)}
+          onSave={saveTask}
+          onDelete={editingId ? deleteTask : null}
+        >
+          <div className="modal-fields">
+            <label>
+              Title
+              <input
+                autoFocus
+                value={form.title}
+                onChange={(e) =>
+                  setForm({ ...form, title: e.target.value })
+                }
+                placeholder="What needs to get done?"
+              />
+            </label>
+            <div className="modal-row">
+              <label>
+                Priority
+                <select
+                  value={form.priority}
+                  onChange={(e) =>
+                    setForm({ ...form, priority: e.target.value })
+                  }
+                >
+                  <option value="low">Low</option>
+                  <option value="medium">Medium</option>
+                  <option value="high">High</option>
+                </select>
+              </label>
+              <label>
+                Status
+                <select
+                  value={form.status}
+                  onChange={(e) =>
+                    setForm({ ...form, status: e.target.value })
+                  }
+                >
+                  <option value="todo">To do</option>
+                  <option value="in_progress">In progress</option>
+                  <option value="done">Done</option>
+                </select>
+              </label>
+            </div>
+            <div className="modal-row">
+              <label>
+                Due date (local)
+                <input
+                  type="datetime-local"
+                  value={form.due_at}
+                  onChange={(e) =>
+                    setForm({ ...form, due_at: e.target.value })
+                  }
+                />
+              </label>
+              <label>
+                Estimate (minutes)
+                <input
+                  type="number"
+                  min={0}
+                  value={form.estimate_minutes}
+                  onChange={(e) =>
+                    setForm({ ...form, estimate_minutes: e.target.value })
+                  }
+                />
+              </label>
+            </div>
+            <label>
+              Description
+              <textarea
+                rows={3}
+                value={form.description}
+                onChange={(e) =>
+                  setForm({ ...form, description: e.target.value })
+                }
+                placeholder="Optional notes"
+              />
+            </label>
+            {error && <small className="auth-error-note">{error}</small>}
+          </div>
         </Modal>
       )}
     </>
   );
 }
 
-function Calendar() {
-  const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-
-  return (
-    <>
-      <PageHeader
-        eyebrow="YOUR TIME"
-        title="Calendar"
-        description="A simple internal calendar for your personal rhythm."
-        action={
-          <button className="btn btn-primary">
-            <Plus size={17} /> New event
-          </button>
-        }
-      />
-      <section className="panel calendar-panel">
-        <div className="calendar-head">
-          <button className="icon-button">‹</button>
-          <h2>December 2026</h2>
-          <button className="icon-button">›</button>
-        </div>
-        <div className="calendar-grid">
-          {days.map((d) => (
-            <div className="day-label" key={d}>
-              {d}
-            </div>
-          ))}
-          {Array.from({ length: 35 }, (_, i) => (
-            <div
-              className={
-                i === 6 ? 'calendar-day today' : 'calendar-day'
-              }
-              key={i}
-            >
-              <span>{i < 3 ? '' : i - 2}</span>
-              {i === 6 && <div className="event-chip">Focus block</div>}
-            </div>
-          ))}
-        </div>
-      </section>
-    </>
-  );
-}
+const emptyGoalForm = {
+  title: '',
+  description: '',
+  progress: 0,
+  deadline: '',
+  goal_type: 'long_term',
+};
 
 function Goals() {
   const [goals, setGoals] = useState([]);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editingId, setEditingId] = useState(null);
+  const [form, setForm] = useState(emptyGoalForm);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     get('/goals').then(setGoals).catch(() => {});
   }, []);
+
+  const openNew = () => {
+    setEditingId(null);
+    setError('');
+    setForm(emptyGoalForm);
+    setModalOpen(true);
+  };
+
+  const openEdit = (goal) => {
+    setEditingId(goal.id);
+    setError('');
+    setForm({
+      title: goal.title || '',
+      description: goal.description || '',
+      progress: goal.progress ?? 0,
+      deadline: goal.deadline || '',
+      goal_type: goal.goal_type || 'long_term',
+    });
+    setModalOpen(true);
+  };
+
+  const saveGoal = async (e) => {
+    e.preventDefault();
+    if (!form.title.trim()) {
+      setError('Goal title is required.');
+      return;
+    }
+
+    const payload = {
+      title: form.title.trim(),
+      description: form.description.trim(),
+      progress: Math.min(100, Math.max(0, Number(form.progress) || 0)),
+      deadline: form.deadline || null,
+      goal_type: form.goal_type,
+    };
+
+    try {
+      if (editingId) {
+        const updated = await update(`/goals/${editingId}`, payload);
+        setGoals((prev) =>
+          prev.map((x) => (x.id === updated.id ? updated : x))
+        );
+      } else {
+        const created = await create('/goals', payload);
+        setGoals((prev) => [created, ...prev]);
+      }
+      setModalOpen(false);
+    } catch (err) {
+      setError(err.message || 'Could not save goal.');
+    }
+  };
+
+  const deleteGoal = async () => {
+    if (!editingId) return;
+    try {
+      await remove(`/goals/${editingId}`);
+      setGoals((prev) => prev.filter((x) => x.id !== editingId));
+      setModalOpen(false);
+    } catch (err) {
+      setError(err.message || 'Could not delete goal.');
+    }
+  };
 
   return (
     <>
@@ -661,14 +972,18 @@ function Goals() {
         title="Goals"
         description="Turn meaningful ambitions into visible progress."
         action={
-          <button className="btn btn-primary">
+          <button className="btn btn-primary" onClick={openNew}>
             <Plus size={17} /> New goal
           </button>
         }
       />
       <div className="goal-cards">
         {goals.map((g) => (
-          <div className="panel goal-card" key={g.id}>
+          <div
+            className="panel goal-card clickable-card"
+            key={g.id}
+            onClick={() => openEdit(g)}
+          >
             <div className="goal-card-top">
               <span className="goal-icon">
                 <Compass size={18} />
@@ -697,16 +1012,157 @@ function Goals() {
           </div>
         )}
       </div>
+
+      {modalOpen && (
+        <Modal
+          title={editingId ? 'Edit goal' : 'New goal'}
+          submitLabel={editingId ? 'Save' : 'Create'}
+          onClose={() => setModalOpen(false)}
+          onSave={saveGoal}
+          onDelete={editingId ? deleteGoal : null}
+        >
+          <div className="modal-fields">
+            <label>
+              Title
+              <input
+                autoFocus
+                value={form.title}
+                onChange={(e) =>
+                  setForm({ ...form, title: e.target.value })
+                }
+                placeholder="What do you want to achieve?"
+              />
+            </label>
+            <div className="modal-row">
+              <label>
+                Type
+                <select
+                  value={form.goal_type}
+                  onChange={(e) =>
+                    setForm({ ...form, goal_type: e.target.value })
+                  }
+                >
+                  <option value="long_term">Long term</option>
+                  <option value="quarterly">Quarterly</option>
+                  <option value="weekly">Weekly</option>
+                </select>
+              </label>
+              <label>
+                Deadline
+                <input
+                  type="date"
+                  value={form.deadline}
+                  onChange={(e) =>
+                    setForm({ ...form, deadline: e.target.value })
+                  }
+                />
+              </label>
+            </div>
+            <label>
+              Progress ({form.progress}%)
+              <input
+                type="range"
+                min={0}
+                max={100}
+                value={form.progress}
+                onChange={(e) =>
+                  setForm({ ...form, progress: Number(e.target.value) })
+                }
+              />
+            </label>
+            <label>
+              Description
+              <textarea
+                rows={3}
+                value={form.description}
+                onChange={(e) =>
+                  setForm({ ...form, description: e.target.value })
+                }
+                placeholder="Why this matters"
+              />
+            </label>
+            {error && <small className="auth-error-note">{error}</small>}
+          </div>
+        </Modal>
+      )}
     </>
   );
 }
 
+const emptyNoteForm = {
+  title: '',
+  content: '',
+  format: 'markdown',
+};
+
 function Notes() {
   const [notes, setNotes] = useState([]);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editingId, setEditingId] = useState(null);
+  const [form, setForm] = useState(emptyNoteForm);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     get('/notes').then(setNotes).catch(() => {});
   }, []);
+
+  const openNew = () => {
+    setEditingId(null);
+    setError('');
+    setForm(emptyNoteForm);
+    setModalOpen(true);
+  };
+
+  const openEdit = (note) => {
+    setEditingId(note.id);
+    setError('');
+    setForm({
+      title: note.title || '',
+      content: note.content || '',
+      format: note.format || 'markdown',
+    });
+    setModalOpen(true);
+  };
+
+  const saveNote = async (e) => {
+    e.preventDefault();
+    if (!form.title.trim()) {
+      setError('Note title is required.');
+      return;
+    }
+
+    const payload = {
+      title: form.title.trim(),
+      content: form.content,
+      format: form.format,
+    };
+
+    try {
+      if (editingId) {
+        const updated = await update(`/notes/${editingId}`, payload);
+        setNotes((prev) =>
+          prev.map((x) => (x.id === updated.id ? updated : x))
+        );
+      } else {
+        const created = await create('/notes', payload);
+        setNotes((prev) => [created, ...prev]);
+      }
+      setModalOpen(false);
+    } catch (err) {
+      setError(err.message || 'Could not save note.');
+    }
+  };
+
+  const deleteNote = async () => {
+    if (!editingId) return;
+    try {
+      await remove(`/notes/${editingId}`);
+      setNotes((prev) => prev.filter((x) => x.id !== editingId));
+      setModalOpen(false);
+    } catch (err) {
+      setError(err.message || 'Could not delete note.');
+    }
+  };
 
   return (
     <>
@@ -715,19 +1171,22 @@ function Notes() {
         title="Notes"
         description="A flexible space for ideas, reflections, and context."
         action={
-          <button className="btn btn-primary">
+          <button className="btn btn-primary" onClick={openNew}>
             <Plus size={17} /> New note
           </button>
         }
       />
       <div className="notes-grid">
         {notes.map((n) => (
-          <div className="panel note-card" key={n.id}>
+          <div
+            className="panel note-card clickable-card"
+            key={n.id}
+            onClick={() => openEdit(n)}
+          >
             <div className="note-meta">
               {n.format || 'markdown'}{' '}
               <span>
-                {n.updated_at &&
-                  new Date(n.updated_at).toLocaleDateString()}
+                {n.updated_at && formatLocalDateTime(n.updated_at)}
               </span>
             </div>
             <h2>{n.title}</h2>
@@ -740,6 +1199,42 @@ function Notes() {
           </div>
         )}
       </div>
+
+      {modalOpen && (
+        <Modal
+          title={editingId ? 'Edit note' : 'New note'}
+          submitLabel={editingId ? 'Save' : 'Create'}
+          onClose={() => setModalOpen(false)}
+          onSave={saveNote}
+          onDelete={editingId ? deleteNote : null}
+        >
+          <div className="modal-fields">
+            <label>
+              Title
+              <input
+                autoFocus
+                value={form.title}
+                onChange={(e) =>
+                  setForm({ ...form, title: e.target.value })
+                }
+                placeholder="Note title"
+              />
+            </label>
+            <label>
+              Content
+              <textarea
+                rows={5}
+                value={form.content}
+                onChange={(e) =>
+                  setForm({ ...form, content: e.target.value })
+                }
+                placeholder="Write your thoughts..."
+              />
+            </label>
+            {error && <small className="auth-error-note">{error}</small>}
+          </div>
+        </Modal>
+      )}
     </>
   );
 }
@@ -753,26 +1248,50 @@ function Empty({ text }) {
   );
 }
 
-function Modal({ title, onClose, onSave, children }) {
+function Modal({
+  title,
+  submitLabel = 'Create',
+  onClose,
+  onSave,
+  onDelete,
+  children,
+}) {
   return (
     <div className="modal-backdrop">
-      <div className="modal-card">
+      <form className="modal-card" onSubmit={onSave}>
         <div className="panel-head">
           <h2>{title}</h2>
-          <button className="icon-button" onClick={onClose}>
+          <button
+            type="button"
+            className="icon-button"
+            onClick={onClose}
+          >
             ×
           </button>
         </div>
         {children}
         <div className="modal-actions">
-          <button className="btn btn-quiet" onClick={onClose}>
+          {onDelete && (
+            <button
+              type="button"
+              className="btn btn-danger"
+              onClick={onDelete}
+            >
+              <Trash2 size={15} /> Delete
+            </button>
+          )}
+          <button
+            type="button"
+            className="btn btn-quiet"
+            onClick={onClose}
+          >
             Cancel
           </button>
-          <button className="btn btn-primary" onClick={onSave}>
-            Create
+          <button type="submit" className="btn btn-primary">
+            {submitLabel}
           </button>
         </div>
-      </div>
+      </form>
     </div>
   );
 }
