@@ -2,7 +2,7 @@ from app.extensions import db
 from app.models.task import Task
 
 
-def list_tasks(user_id, search="", status=None, priority=None):
+def list_tasks(user_id, search="", status=None, priority=None, category=None):
     query = Task.query.filter_by(user_id=user_id)
 
     if search:
@@ -10,7 +10,9 @@ def list_tasks(user_id, search="", status=None, priority=None):
     if status:
         query = query.filter_by(status=status)
     if priority:
-        query = query.filter_by(priority=priority)
+        query = query.filter(Task.priority.ilike(priority))
+    if category:
+        query = query.filter(Task.category.ilike(category))
 
     return query.order_by(
         Task.due_at.asc().nullslast(), Task.created_at.desc()

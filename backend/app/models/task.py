@@ -12,7 +12,11 @@ class Task(db.Model):
     title = db.Column(db.String(255), nullable=False)
     description = db.Column(db.Text, default="")
     status = db.Column(db.String(30), default="todo", nullable=False)
-    priority = db.Column(db.String(20), default="medium", nullable=False)
+    priority = db.Column(db.String(60), default="Medium", nullable=False)
+    category = db.Column(db.String(60), default="")
+    category_id = db.Column(
+        db.Integer, db.ForeignKey("category.id", ondelete="SET NULL")
+    )
     due_at = db.Column(db.DateTime(timezone=True))
     recurrence = db.Column(db.String(50), default="none")
     estimate_minutes = db.Column(db.Integer, default=30)

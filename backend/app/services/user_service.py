@@ -33,6 +33,9 @@ def _extract_identity():
     return external_id, email, display_name
 
 
+from app.services.personalize_service import ensure_user_defaults
+
+
 def get_current_user():
     external_id, email, display_name = _extract_identity()
     user = User.query.filter_by(external_id=external_id).first()
@@ -64,6 +67,7 @@ def get_current_user():
         if changed:
             db.session.commit()
 
+    ensure_user_defaults(user.id)
     return user
 
 

@@ -17,22 +17,26 @@ import {
   LayoutDashboard,
   LockKeyhole,
   Moon,
+  Palette,
   Pencil,
   Plus,
   Search,
   ShieldCheck,
   Sparkles,
   Sun,
-  Trash2,
   UserRound,
 } from 'lucide-react';
 import { create, get, remove, update } from './services/api';
 import { useAuth } from './auth/AuthContext';
 import CalendarView from './components/CalendarView';
+import DatePicker from './components/DatePicker';
+import Modal from './components/Modal';
+import PersonalizeView from './components/PersonalizeView';
+import TimePicker from './components/TimePicker';
 import {
+  combineLocalDateTimeToUTC,
   formatLocalDateTime,
-  toLocalDateTimeInput,
-  toUTCISOString,
+  splitLocalDateTime,
 } from './utils/date';
 
 const nav = [
@@ -41,6 +45,7 @@ const nav = [
   { to: '/calendar', label: 'Calendar', icon: CalendarDays },
   { to: '/goals', label: 'Goals', icon: Goal },
   { to: '/notes', label: 'Notes', icon: FileText },
+  { to: '/personalize', label: 'Personalize', icon: Palette },
 ];
 
 function Landing() {
@@ -383,57 +388,17 @@ function Layout({ dark, setDark }) {
             <Route path="/calendar" element={<CalendarView />} />
             <Route path="/goals" element={<Goals />} />
             <Route path="/notes" element={<Notes />} />
+            <Route path="/personalize" element={<PersonalizeView />} />
             <Route path="*" element={<Navigate to="/dashboard" replace />} />
           </Routes>
         </div>
       </main>
 
       {profileOpen && (
-        <div
-          className="modal-backdrop"
-          onClick={() => setProfileOpen(false)}
-        >
-          <div
-            className="modal-card"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="panel-head">
-              <h2>Your Profile</h2>
-              <button
-                type="button"
-                className="icon-button"
-                onClick={() => setProfileOpen(false)}
-              >
-                ×
-              </button>
-            </div>
-            <div className="profile-modal-summary">
-              <span className="avatar profile-modal-avatar">
-                {displayName.slice(0, 1).toUpperCase()}
-              </span>
-              <div>
-                <strong>{displayName}</strong>
-                <small>{displayEmail}</small>
-              </div>
-            </div>
-            <div className="profile-details">
-              <div className="profile-detail-row">
-                <span>User ID</span>
-                <b>{me?.id ? `#${me.id}` : '—'}</b>
-              </div>
-              <div className="profile-detail-row">
-                <span>Account</span>
-                <b>Microsoft Entra ID</b>
-              </div>
-              <div className="profile-detail-row">
-                <span>Member since</span>
-                <b>
-                  {me?.created_at
-                    ? formatLocalDateTime(me.created_at)
-                    : '—'}
-                </b>
-              </div>
-            </div>
+        <Modal
+          title="Your Profile"
+          onClose={() => setProfileOpen(false)}
+          footer={
             <div className="modal-actions">
               <button
                 type="button"
@@ -450,8 +415,36 @@ function Layout({ dark, setDark }) {
                 Close
               </button>
             </div>
+          }
+        >
+          <div className="profile-modal-summary">
+            <span className="avatar profile-modal-avatar">
+              {displayName.slice(0, 1).toUpperCase()}
+            </span>
+            <div>
+              <strong>{displayName}</strong>
+              <small>{displayEmail}</small>
+            </div>
           </div>
-        </div>
+          <div className="profile-details">
+            <div className="profile-detail-row">
+              <span>User ID</span>
+              <b>{me?.id ? `#${me.id}` : '—'}</b>
+            </div>
+            <div className="profile-detail-row">
+              <span>Account</span>
+              <b>Microsoft Entra ID</b>
+            </div>
+            <div className="profile-detail-row">
+              <span>Member since</span>
+              <b>
+                {me?.created_at
+                  ? formatLocalDateTime(me.created_at)
+                  : '—'}
+              </b>
+            </div>
+          </div>
+        </Modal>
       )}
     </div>
   );
@@ -600,7 +593,18 @@ function Overview() {
   );
 }
 
-function TaskRow({ task, onDone, onEdit }) {
+function TaskRow({
+  task,
+  onDone,
+  onEdit,
+  categoryColors = {},
+  priorityColors = {},
+}) {
+  const catColor =
+    task.category && categoryColors[task.category.toLowerCase()];
+  const priColor =
+    task.priority && priorityColors[task.priority.toLowerCase()];
+
   return (
     <div className="task-row">
       <button
@@ -620,7 +624,28 @@ function TaskRow({ task, onDone, onEdit }) {
           · {task.estimate_minutes || 30} min
         </small>
       </div>
-      <span className={`priority ${task.priority}`}>{task.priority}</span>
+      {task.category && (
+        <span
+          className="priority"
+          style={
+            catColor
+              ? { backgroundColor: `${catColor}1f`, color: catColor }
+              : undefined
+          }
+        >
+          {task.category}
+        </span>
+      )}
+      <span
+        className={`priority ${task.priority?.toLowerCase() || ''}`}
+        style={
+          priColor
+            ? { backgroundColor: `${priColor}1f`, color: priColor }
+            : undefined
+        }
+      >
+        {task.priority}
+      </span>
       {onEdit && (
         <button
           type="button"
@@ -638,15 +663,20 @@ function TaskRow({ task, onDone, onEdit }) {
 const emptyTaskForm = {
   title: '',
   description: '',
-  priority: 'medium',
+  category: '',
+  priority: 'Medium',
   status: 'todo',
-  due_at: '',
+  due_date: '',
+  due_time: '09:00',
   estimate_minutes: 30,
 };
 
 function Tasks() {
   const [tasks, setTasks] = useState([]);
+  const [categories, setCategories] = useState([]);
+  const [priorities, setPriorities] = useState([]);
   const [search, setSearch] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState('all');
   const [priorityFilter, setPriorityFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
   const [modalOpen, setModalOpen] = useState(false);
@@ -655,8 +685,14 @@ function Tasks() {
   const [error, setError] = useState('');
 
   useEffect(() => {
+    get('/categories').then(setCategories).catch(() => {});
+    get('/priorities').then(setPriorities).catch(() => {});
+  }, []);
+
+  useEffect(() => {
     const params = new URLSearchParams();
     if (search.trim()) params.set('search', search.trim());
+    if (categoryFilter !== 'all') params.set('category', categoryFilter);
     if (priorityFilter !== 'all') params.set('priority', priorityFilter);
     if (statusFilter !== 'all') params.set('status', statusFilter);
     const qs = params.toString();
@@ -664,24 +700,38 @@ function Tasks() {
     get(`/tasks${qs ? `?${qs}` : ''}`)
       .then(setTasks)
       .catch(() => {});
-  }, [search, priorityFilter, statusFilter]);
+  }, [search, categoryFilter, priorityFilter, statusFilter]);
+
+  const categoryColors = Object.fromEntries(
+    categories.map((c) => [c.name.toLowerCase(), c.color])
+  );
+  const priorityColors = Object.fromEntries(
+    priorities.map((p) => [p.name.toLowerCase(), p.color])
+  );
 
   const openNew = () => {
     setEditingId(null);
     setError('');
-    setForm(emptyTaskForm);
+    setForm({
+      ...emptyTaskForm,
+      category: categories[0]?.name || '',
+      priority: priorities[1]?.name || priorities[0]?.name || 'Medium',
+    });
     setModalOpen(true);
   };
 
   const openEdit = (task) => {
     setEditingId(task.id);
     setError('');
+    const dueParts = splitLocalDateTime(task.due_at);
     setForm({
       title: task.title || '',
       description: task.description || '',
-      priority: task.priority || 'medium',
+      category: task.category || '',
+      priority: task.priority || 'Medium',
       status: task.status || 'todo',
-      due_at: toLocalDateTimeInput(task.due_at),
+      due_date: dueParts.date,
+      due_time: dueParts.time || '09:00',
       estimate_minutes: task.estimate_minutes ?? 30,
     });
     setModalOpen(true);
@@ -694,12 +744,20 @@ function Tasks() {
       return;
     }
 
+    const matchedCategory = categories.find(
+      (c) => c.name.toLowerCase() === (form.category || '').toLowerCase()
+    );
+
     const payload = {
       title: form.title.trim(),
       description: form.description.trim(),
+      category: form.category || '',
+      category_id: matchedCategory?.id || null,
       priority: form.priority,
       status: form.status,
-      due_at: form.due_at ? toUTCISOString(form.due_at) : null,
+      due_at: form.due_date
+        ? combineLocalDateTimeToUTC(form.due_date, form.due_time)
+        : null,
       estimate_minutes: Number(form.estimate_minutes) || 0,
     };
 
@@ -759,6 +817,17 @@ function Tasks() {
           />
         </div>
         <select
+          value={categoryFilter}
+          onChange={(e) => setCategoryFilter(e.target.value)}
+        >
+          <option value="all">All categories</option>
+          {categories.map((c) => (
+            <option key={c.id} value={c.name}>
+              {c.name}
+            </option>
+          ))}
+        </select>
+        <select
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
         >
@@ -772,9 +841,11 @@ function Tasks() {
           onChange={(e) => setPriorityFilter(e.target.value)}
         >
           <option value="all">All priorities</option>
-          <option value="high">High priority</option>
-          <option value="medium">Medium priority</option>
-          <option value="low">Low priority</option>
+          {priorities.map((p) => (
+            <option key={p.id} value={p.name}>
+              {p.name}
+            </option>
+          ))}
         </select>
       </div>
       <section className="panel">
@@ -790,6 +861,8 @@ function Tasks() {
             task={t}
             onDone={complete}
             onEdit={openEdit}
+            categoryColors={categoryColors}
+            priorityColors={priorityColors}
           />
         ))}
         {!tasks.length && <Empty text="No tasks match your filters." />}
@@ -816,6 +889,22 @@ function Tasks() {
             </label>
             <div className="modal-row">
               <label>
+                Category
+                <select
+                  value={form.category}
+                  onChange={(e) =>
+                    setForm({ ...form, category: e.target.value })
+                  }
+                >
+                  <option value="">Uncategorized</option>
+                  {categories.map((c) => (
+                    <option key={c.id} value={c.name}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
                 Priority
                 <select
                   value={form.priority}
@@ -823,11 +912,15 @@ function Tasks() {
                     setForm({ ...form, priority: e.target.value })
                   }
                 >
-                  <option value="low">Low</option>
-                  <option value="medium">Medium</option>
-                  <option value="high">High</option>
+                  {priorities.map((p) => (
+                    <option key={p.id} value={p.name}>
+                      {p.name}
+                    </option>
+                  ))}
                 </select>
               </label>
+            </div>
+            <div className="modal-row">
               <label>
                 Status
                 <select
@@ -841,18 +934,6 @@ function Tasks() {
                   <option value="done">Done</option>
                 </select>
               </label>
-            </div>
-            <div className="modal-row">
-              <label>
-                Due date (local)
-                <input
-                  type="datetime-local"
-                  value={form.due_at}
-                  onChange={(e) =>
-                    setForm({ ...form, due_at: e.target.value })
-                  }
-                />
-              </label>
               <label>
                 Estimate (minutes)
                 <input
@@ -865,6 +946,22 @@ function Tasks() {
                 />
               </label>
             </div>
+            <label>
+              Due date & time (local)
+              <div className="picker-pair">
+                <DatePicker
+                  value={form.due_date}
+                  onChange={(val) => setForm({ ...form, due_date: val })}
+                  ariaLabel="Task due date"
+                />
+                <TimePicker
+                  value={form.due_time}
+                  disabled={!form.due_date}
+                  onChange={(val) => setForm({ ...form, due_time: val })}
+                  ariaLabel="Task due time"
+                />
+              </div>
+            </label>
             <label>
               Description
               <textarea
@@ -1049,12 +1146,10 @@ function Goals() {
               </label>
               <label>
                 Deadline
-                <input
-                  type="date"
+                <DatePicker
                   value={form.deadline}
-                  onChange={(e) =>
-                    setForm({ ...form, deadline: e.target.value })
-                  }
+                  onChange={(val) => setForm({ ...form, deadline: val })}
+                  ariaLabel="Goal deadline"
                 />
               </label>
             </div>
@@ -1244,54 +1339,6 @@ function Empty({ text }) {
     <div className="empty">
       <div className="empty-icon">✦</div>
       <p>{text}</p>
-    </div>
-  );
-}
-
-function Modal({
-  title,
-  submitLabel = 'Create',
-  onClose,
-  onSave,
-  onDelete,
-  children,
-}) {
-  return (
-    <div className="modal-backdrop">
-      <form className="modal-card" onSubmit={onSave}>
-        <div className="panel-head">
-          <h2>{title}</h2>
-          <button
-            type="button"
-            className="icon-button"
-            onClick={onClose}
-          >
-            ×
-          </button>
-        </div>
-        {children}
-        <div className="modal-actions">
-          {onDelete && (
-            <button
-              type="button"
-              className="btn btn-danger"
-              onClick={onDelete}
-            >
-              <Trash2 size={15} /> Delete
-            </button>
-          )}
-          <button
-            type="button"
-            className="btn btn-quiet"
-            onClick={onClose}
-          >
-            Cancel
-          </button>
-          <button type="submit" className="btn btn-primary">
-            {submitLabel}
-          </button>
-        </div>
-      </form>
     </div>
   );
 }

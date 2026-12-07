@@ -70,3 +70,18 @@ export function localDayKey(date) {
     date.getDate()
   )}`;
 }
+
+export function splitLocalDateTime(isoOrDate) {
+  const localStr = toLocalDateTimeInput(isoOrDate);
+  if (!localStr || !localStr.includes('T')) {
+    return { date: '', time: '' };
+  }
+  const [date, time] = localStr.split('T');
+  return { date, time };
+}
+
+export function combineLocalDateTimeToUTC(dateStr, timeStr = '09:00') {
+  if (!dateStr) return null;
+  const safeTime = timeStr || '09:00';
+  return toUTCISOString(`${dateStr}T${safeTime}`);
+}

@@ -35,6 +35,7 @@ class TaskListResource(MethodView):
             search=query_args.get("search", ""),
             status=query_args.get("status"),
             priority=query_args.get("priority"),
+            category=query_args.get("category"),
         )
 
     @blp.arguments(TaskCreateSchema)

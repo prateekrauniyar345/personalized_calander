@@ -9,6 +9,8 @@ class TaskSchema(Schema):
     description = fields.Str(allow_none=True)
     status = fields.Str()
     priority = fields.Str()
+    category = fields.Str(allow_none=True)
+    category_id = fields.Int(allow_none=True)
     due_at = UTCDateTime(allow_none=True)
     recurrence = fields.Str(allow_none=True)
     estimate_minutes = fields.Int(allow_none=True)
@@ -28,9 +30,11 @@ class TaskCreateSchema(Schema):
         validate=validate.OneOf(["todo", "in_progress", "done"]),
     )
     priority = fields.Str(
-        load_default="medium",
-        validate=validate.OneOf(["low", "medium", "high"]),
+        load_default="Medium",
+        validate=validate.Length(min=1, max=60),
     )
+    category = fields.Str(load_default="", allow_none=True)
+    category_id = fields.Int(allow_none=True)
     due_at = UTCDateTime(allow_none=True)
     recurrence = fields.Str(load_default="none")
     estimate_minutes = fields.Int(
@@ -49,7 +53,9 @@ class TaskUpdateSchema(Schema):
     status = fields.Str(
         validate=validate.OneOf(["todo", "in_progress", "done"])
     )
-    priority = fields.Str(validate=validate.OneOf(["low", "medium", "high"]))
+    priority = fields.Str(validate=validate.Length(min=1, max=60))
+    category = fields.Str(allow_none=True)
+    category_id = fields.Int(allow_none=True)
     due_at = UTCDateTime(allow_none=True)
     recurrence = fields.Str(allow_none=True)
     estimate_minutes = fields.Int(
@@ -67,4 +73,5 @@ class TaskQuerySchema(Schema):
     status = fields.Str(
         validate=validate.OneOf(["todo", "in_progress", "done"])
     )
-    priority = fields.Str(validate=validate.OneOf(["low", "medium", "high"]))
+    priority = fields.Str()
+    category = fields.Str()

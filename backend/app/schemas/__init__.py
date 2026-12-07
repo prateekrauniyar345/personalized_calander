@@ -4,6 +4,11 @@ from app.schemas.calendar_event import (
     CalendarEventSchema,
     CalendarEventUpdateSchema,
 )
+from app.schemas.category import (
+    CategoryCreateSchema,
+    CategorySchema,
+    CategoryUpdateSchema,
+)
 from app.schemas.dashboard import DashboardSchema, DashboardStatsSchema
 from app.schemas.goal import (
     GoalCreateSchema,
@@ -18,6 +23,11 @@ from app.schemas.note import (
     NoteSchema,
     NoteUpdateSchema,
 )
+from app.schemas.priority_tag import (
+    PriorityTagCreateSchema,
+    PriorityTagSchema,
+    PriorityTagUpdateSchema,
+)
 from app.schemas.task import (
     TaskCreateSchema,
     TaskQuerySchema,
@@ -31,6 +41,9 @@ __all__ = [
     "CalendarEventQuerySchema",
     "CalendarEventSchema",
     "CalendarEventUpdateSchema",
+    "CategoryCreateSchema",
+    "CategorySchema",
+    "CategoryUpdateSchema",
     "DashboardSchema",
     "DashboardStatsSchema",
     "GoalCreateSchema",
@@ -42,6 +55,9 @@ __all__ = [
     "NoteQuerySchema",
     "NoteSchema",
     "NoteUpdateSchema",
+    "PriorityTagCreateSchema",
+    "PriorityTagSchema",
+    "PriorityTagUpdateSchema",
     "TaskCreateSchema",
     "TaskQuerySchema",
     "TaskSchema",
